@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Enaya Live Test Viewer</title>
+    <script src="https://download.agora.io/sdk/release/AgoraRTC_N.js"></script>
+    <style>
+        body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; padding: 40px; max-width: 800px; margin: 0 auto; background-color: #f9fafb; color: #111827; }
+        .controls { margin-bottom: 24px; padding: 24px; background: white; border-radius: 12px; box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1); }
+        .input-group { display: flex; gap: 12px; margin-bottom: 16px; }
+        input { padding: 12px 16px; font-size: 16px; flex: 1; border: 1px solid #d1d5db; border-radius: 8px; }
+        button { padding: 12px 24px; font-size: 16px; font-weight: 600; cursor: pointer; border: none; border-radius: 8px; color: white; transition: background 0.2s; }
+        #joinBtn { background-color: #2563eb; }
+        #joinBtn:hover { background-color: #1d4ed8; }
+        #joinBtn:disabled { background-color: #93c5fd; cursor: not-allowed; }
+        #leaveBtn { background-color: #ef4444; }
+        #leaveBtn:hover { background-color: #b91c1c; }
+        #leaveBtn:disabled { background-color: #fca5a5; cursor: not-allowed; }
+        #status { font-weight: 600; padding: 12px; border-radius: 8px; background: #f3f4f6; }
+        #video-container { width: 100%; height: 480px; background: #111827; border-radius: 12px; overflow: hidden; display: flex; align-items: center; justify-content: center; position: relative; }
+        .player { width: 100%; height: 100%; }
+        .placeholder { color: #6b7280; font-size: 18px; }
+    </style>
+</head>
+<body>
+    <h2 style="margin-bottom: 24px;">Enaya Live Test Viewer</h2>
+    
+    <div class="controls">
+        <label style="display: block; margin-bottom: 8px; font-weight: 600;">Session ID to Watch:</label>
+        <div class="input-group">
+            <input type="text" id="sessionId" placeholder="e.g. 123e4567-e89b-12d3... (Paste exact ID from phone)" />
+            <button id="joinBtn">Join Stream</button>
+            <button id="leaveBtn" disabled>Leave</button>
+        </div>
+        <div id="status">Status: Disconnected</div>
+    </div>
+    
+    <div id="video-container">
+        <div class="placeholder" id="placeholder-text">Waiting for video stream...</div>
+    </div>
+
+    <script>
+        // The tokenless App ID you provided
+        const APP_ID = "c017b1fa4fe2480e880b9d2399842215";
+        
+        // Ensure Agora outputs detailed logs in console for debugging
+        AgoraRTC.setLogLevel(1); 
+
+        let client = AgoraRTC.createClient({ mode: "live", codec: "vp8" });
+        client.setClientRole("audience");
+
+        const joinBtn = document.getElementById("joinBtn");
+        const leaveBtn = document.getElementById("leaveBtn");
+        const statusDiv = document.getElementById("status");
+        const sessionIdInput = document.getElementById("sessionId");
+        const videoContainer = document.getElementById("video-container");
+        const placeholder = document.getElementById("placeholder-text");
+
+        function updateStatus(text, color = "#111827", bgColor = "#f3f4f6") {
+            statusDiv.textContent = `Status: ${text}`;
+            statusDiv.style.color = color;
+            statusDiv.style.backgroundColor = bgColor;
+        }
+
+        // --- BIND EVENT LISTENERS ONCE GLOBALLY ---
+        client.on("user-published", async (user, mediaType) => {
+            updateStatus(`Agent stream found (${mediaType}). Subscribing...`, "#1e40af", "#dbeafe");
+            
+            await client.subscribe(user, mediaType);
+            
+            if (mediaType === "video") {
+                placeholder.style.display = 'none';
+                const player = document.createElement("div");
+                player.id = `video_${user.uid}`;
+                player.className = "player";
+                videoContainer.append(player);
+                
+                user.videoTrack.play(player.id);
+                updateStatus("Receiving Live A/V Stream from Agent", "#166534", "#dcfce7");
+            }
+            if (mediaType === "audio") {
+                user.audioTrack.play();
+            }
+        });
+
+        client.on("user-unpublished", (user, mediaType) => {
+            if (mediaType === "video") {
+                const player = document.getElementById(`video_${user.uid}`);
+                if (player) player.remove();
+                placeholder.style.display = 'block';
+                updateStatus("Agent paused or unpublished video", "#9a3412", "#ffedd5");
+            }
+        });
+
+        client.on("user-left", (user) => {
+            const player = document.getElementById(`video_${user.uid}`);
+            if (player) player.remove();
+            placeholder.style.display = 'block';
+            updateStatus("Agent left the channel (Complete/Fail)", "#991b1b", "#fee2e2");
+        });
+
+        joinBtn.onclick = async () => {
+            const sessionId = sessionIdInput.value.trim();
+            if (!sessionId) {
+                alert("Please paste the Session ID from the app.");
+                return;
+            }
+
+            const channelName = `session_${sessionId}`;
+
+            try {
+                updateStatus(`Requesting secure viewer token...`, "#9a3412", "#ffedd5");
+                
+                // Fetch audience token from backend
+                const SUPABASE_URL = "https://mheqnihymtlyljqhxmro.supabase.co";
+                const SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im1oZXFuaWh5bXRseWxqcWh4bXJvIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTc2OTk1MjQ3NywiZXhwIjoyMDg1NTI4NDc3fQ.TQtDX1Kbh12EWUrbxFPgolX6okSF3tsvJR7KO7M0q6s";
+                
+                const tokenRes = await fetch(`${SUPABASE_URL}/functions/v1/agora-token`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'apikey': SUPABASE_ANON_KEY,
+                        'Authorization': `Bearer ${SUPABASE_ANON_KEY}`
+                    },
+                    body: JSON.stringify({ sessionId, role: 'audience' })
+                });
+
+                if (!tokenRes.ok) throw new Error("Could not retrieve secure token from backend.");
+                const { token } = await tokenRes.json();
+
+                updateStatus(`Connecting to channel securely...`, "#9a3412", "#ffedd5");
+
+                // Join the channel anonymously (uid = null) using the secure token
+                await client.join(APP_ID, channelName, token, null);
+                
+                joinBtn.disabled = true;
+                leaveBtn.disabled = false;
+                sessionIdInput.disabled = true;
+                updateStatus(`Joined channel: ${channelName}. Waiting for agent...`, "#1e40af", "#dbeafe");
+
+            } catch (error) {
+                console.error("Agora Error:", error);
+                updateStatus(`Failed to join: ${error.message}`, "#991b1b", "#fee2e2");
+            }
+        };
+
+        leaveBtn.onclick = async () => {
+            try {
+                await client.leave();
+            } catch (e) { console.error(e); }
+            
+            // Cleanup UI
+            const players = document.querySelectorAll(".player");
+            players.forEach(p => p.remove());
+            placeholder.style.display = 'block';
+            
+            joinBtn.disabled = false;
+            leaveBtn.disabled = true;
+            sessionIdInput.disabled = false;
+            updateStatus("Disconnected", "#111827", "#f3f4f6");
+        };
+    </script>
+</body>
+</html>

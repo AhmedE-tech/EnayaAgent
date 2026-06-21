@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "639227869337",
+    "project_id": "enaya-fa7c4",
+    "storage_bucket": "enaya-fa7c4.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:639227869337:android:d6b93f4695909bccb22008",
+        "android_client_info": {
+          "package_name": "com.anonymous.EnayaAgentApp2"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyA_2rVB7sOS7kRxMN3A3xdga3j8E2TxOj4"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
